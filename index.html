@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ohio Rizz Invaders</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="scene">
+    <div class="screen" id="homeScreen">
+      <div class="home-card">
+        <span class="eyebrow">NEON BRAINROT</span>
+        <h1>OHIO RIZZ INVADERS</h1>
+        <p class="hero-copy">Slide through the glow, dodge the RIZZ blocks, and survive the comeback fire.</p>
+        <div class="home-actions">
+          <button id="playBtn">Start</button>
+          <button id="showLeaderboardBtn">Leaderboards</button>
+          <button id="showSettingsBtn">Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen hidden" id="leaderboardScreen">
+      <div class="panel">
+        <h2>Leaderboard</h2>
+        <ol id="leaderboardList"></ol>
+        <button class="secondary" id="closeLeaderboardBtn">Back</button>
+      </div>
+    </div>
+
+    <div class="screen hidden" id="settingsScreen">
+      <div class="panel">
+        <h2>Settings</h2>
+        <label>
+          <span>Difficulty</span>
+          <select id="difficultySelect">
+            <option value="easy">Easy</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Hard</option>
+          </select>
+        </label>
+        <label class="switch-label">
+          <span>Grid overlay</span>
+          <input type="checkbox" id="gridToggle" checked />
+          <span class="switch"></span>
+        </label>
+        <button class="secondary" id="closeSettingsBtn">Back</button>
+      </div>
+    </div>
+
+    <div class="game-frame hidden" id="gameFrame">
+      <div class="game-ui">
+        <div class="branding-panel">
+          <div>
+            <p class="eyebrow">LEVEL</p>
+            <h2 id="level">1</h2>
+          </div>
+          <div class="stats">
+            <span>Score<br /><strong id="score">0</strong></span>
+            <span>High Score<br /><strong id="highScore">0</strong></span>
+          </div>
+        </div>
+        <div class="controls">A / D or ← → to move • SPACE to shoot</div>
+      </div>
+
+      <canvas id="gameCanvas" width="900" height="800"></canvas>
+    </div>
+
+    <div class="screen hidden" id="powerupSelectScreen">
+      <div class="panel">
+        <h2>Choose Your Power</h2>
+        <div id="powerupOptions" class="powerup-options"></div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="gameOver">
+      <div class="panel">
+        <h2>You got Fanum taxed</h2>
+        <p id="finalScore"></p>
+        <div class="home-actions">
+          <button id="retryBtn">Run It Back</button>
+          <button class="secondary" id="returnHomeBtn">Home</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="bossIntroScreen" class="screen hidden">
+  <div class="boss-intro-wrap">
+    <div class="boss-warning">⚠ WARNING ⚠</div>
+
+    <h1 id="bossTitle">
+      THE RIZZ OVERLORD HAS AWAKENED
+    </h1>
+
+    <p id="bossDesc">
+      Aura levels are off the charts.
+    </p>
+
+    <button id="startBossBtn">
+      LOCK IN
+    </button>
+  </div>
+</section>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
