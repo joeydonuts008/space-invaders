@@ -1,7 +1,4 @@
-// ==========================
-// SIGMA INVADERS: AURA UPDATE
-// FULL PATCHED VERSION
-// ==========================
+
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -22,6 +19,8 @@ const gameFrame = document.getElementById('gameFrame');
 const powerupSelectScreen = document.getElementById('powerupSelectScreen');
 
 const powerupOptionsEl = document.getElementById('powerupOptions');
+const stageBanner = document.getElementById('stageBanner');
+const stageNameEl = document.getElementById('stageName');
 
 const leaderboardList = document.getElementById('leaderboardList');
 
@@ -51,11 +50,26 @@ let animationFrameId = null;
 let enemyDirection = 1;
 
 let lastShotTime = 0;
+let lastEnemyShotTime = 0;
+let enemyShotInterval = 1100;
+let currentDifficulty = 'normal';
+let audioContext = null;
+let musicGain = null;
+let musicInterval = null;
+let musicStep = 0;
 
 let screenShake = 0;
 let rainbowMode = false;
 let overdriveMode = false;
 let spreadShotActive = false;
+
+const STAGE_NAMES = [
+  'NEON START',
+  'RIZZ RISE',
+  'FIREWALL',
+  'AURA CHARGE',
+  'OVERLORD WAR',
+];
 
 let highScore = Number(localStorage.getItem('ohioHighScore')) || 0;
 
@@ -299,6 +313,10 @@ class Enemy {
     this.y = this.baseY + Math.sin(this.bob) * 4;
   }
 
+  moveDown() {
+    this.baseY += 40;
+  }
+
   draw() {
     ctx.save();
 
@@ -325,6 +343,9 @@ class Boss {
     this.arrived = false;
 
     this.rotation = 0;
+    this.phase = 1;
+    this.hitFlash = 0;
+    this.orbAngle = 0;
   }
 
   update() {
@@ -336,37 +357,126 @@ class Boss {
       }
 
       screenShake = 20;
+    } else {
+      screenShake = 8 + this.phase * 3;
+
+      if (this.health <= 200 && this.phase === 1) {
+        this.phase = 2;
+        this.hitFlash = 1;
+        screenShake = 18;
+      }
+
+      if (this.health <= 100 && this.phase === 2) {
+        this.phase = 3;
+        this.hitFlash = 1;
+        screenShake = 26;
+      }
     }
 
-    this.rotation += 0.03;
+    this.rotation += 0.03 + this.phase * 0.01;
+    this.orbAngle += 0.04 + this.phase * 0.008;
+    this.hitFlash = Math.max(0, this.hitFlash - 0.1);
 
-    if (Math.random() < 0.08) {
+    if (Math.random() < 0.08 + this.phase * 0.05) {
       this.fireBullets();
     }
   }
 
   fireBullets() {
-    for (let ring = 0; ring < 3; ring++) {
-      for (let i = 0; i < 18; i++) {
+    const rings = 3 + this.phase;
+    const count = 18 + this.phase * 4;
+
+    for (let ring = 0; ring < rings; ring++) {
+      for (let i = 0; i < count; i++) {
         const angle =
-          (i / 18) * Math.PI * 2 +
-          performance.now() / 700;
+          (i / count) * Math.PI * 2 +
+          performance.now() / 700 +
+          ring * 0.15;
 
         const bullet = new EnemyBullet(
           this.x + this.width / 2,
           this.y + this.height / 2
         );
 
-        bullet.velocity.x = Math.cos(angle) * (2 + ring);
-        bullet.velocity.y = Math.sin(angle) * (2 + ring);
+        const speed = 2.2 + ring * 0.4 + this.phase * 0.2;
 
+        bullet.velocity.x =
+          Math.cos(angle) * speed +
+          Math.sin(performance.now() / 600) *
+            0.2 *
+            this.phase;
+        bullet.velocity.y =
+          Math.sin(angle) * speed +
+          0.2 * this.phase;
+
+        enemyBullets.push(bullet);
+      }
+    }
+
+    if (this.phase >= 2 && player) {
+      const aimAngle = Math.atan2(
+        player.y - (this.y + this.height / 2),
+        player.x - (this.x + this.width / 2)
+      );
+
+      for (let i = -1; i <= 1; i++) {
+        const bullet = new EnemyBullet(
+          this.x + this.width / 2,
+          this.y + this.height / 2
+        );
+
+        const spread =
+          i * 0.12 +
+          Math.sin(performance.now() / 200) * 0.04;
+
+        bullet.velocity.x =
+          Math.cos(aimAngle + spread) * 5;
+        bullet.velocity.y =
+          Math.sin(aimAngle + spread) * 5;
+
+        enemyBullets.push(bullet);
+      }
+    }
+
+    if (this.phase === 3) {
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2 + this.orbAngle;
+        const bullet = new EnemyBullet(
+          this.x + this.width / 2 + Math.cos(angle) * 70,
+          this.y + this.height / 2 + Math.sin(angle) * 70
+        );
+
+        bullet.velocity.x = Math.cos(angle) * 3;
+        bullet.velocity.y = Math.sin(angle) * 3;
         enemyBullets.push(bullet);
       }
     }
   }
 
+  getHit() {
+    this.hitFlash = 1;
+    for (let i = 0; i < 50; i++) {
+      particles.push({
+        x: this.x + this.width / 2,
+        y: this.y + this.height / 2,
+        vx: randomRange(-8, 8),
+        vy: randomRange(-8, 8),
+        life: 50,
+      });
+    }
+  }
+
   draw() {
+    const hue = (performance.now() / 20) % 360;
+
     ctx.save();
+
+    if (this.hitFlash > 0) {
+      ctx.globalAlpha = 0.4 + this.hitFlash * 0.4;
+      ctx.fillStyle = '#00ffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalAlpha = 1;
+    }
 
     ctx.translate(
       this.x + this.width / 2,
@@ -375,8 +485,17 @@ class Boss {
 
     ctx.rotate(this.rotation);
 
-    ctx.shadowColor = '#ff006e';
-    ctx.shadowBlur = 80;
+    const pulse = Math.sin(performance.now() / 200) * 0.15 + 1;
+
+    ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+    ctx.shadowBlur = 180;
+
+    for (let i = 3; i >= 1; i--) {
+      ctx.fillStyle = `rgba(255, 0, 110, ${0.14 / i})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 140 * i * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     const gradient = ctx.createRadialGradient(
       0,
@@ -388,47 +507,80 @@ class Boss {
     );
 
     gradient.addColorStop(0, '#ffffff');
-    gradient.addColorStop(0.3, '#ff006e');
-    gradient.addColorStop(1, '#3a001f');
+    gradient.addColorStop(0.3, `hsl(${hue}, 100%, 60%)`);
+    gradient.addColorStop(1, '#4b0024');
 
     ctx.fillStyle = gradient;
-
     ctx.beginPath();
-    ctx.arc(0, 0, 100, 0, Math.PI * 2);
-
+    ctx.arc(0, 0, 100 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 10; i++) {
+      const angle = (i / 10) * Math.PI * 2 + performance.now() / 800;
+      const x1 = Math.cos(angle) * 110 * pulse;
+      const y1 = Math.sin(angle) * 110 * pulse;
+      const x2 = Math.cos(angle) * 155 * pulse;
+      const y2 = Math.sin(angle) * 155 * pulse;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
 
-    ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2 + this.orbAngle;
+      const orbX = Math.cos(angle) * 130 * pulse;
+      const orbY = Math.sin(angle) * 130 * pulse;
+      ctx.beginPath();
+      ctx.fillStyle = `hsl(${(hue + i * 40) % 360}, 100%, 70%)`;
+      ctx.arc(orbX, orbY, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.fillStyle = '#ffffff';
-
     ctx.font = 'bold 26px Orbitron';
     ctx.textAlign = 'center';
-
-    ctx.fillText('RIZZ OVERLORD', 0, 10);
+    ctx.shadowColor = `hsl(${hue}, 100%, 70%)`;
+    ctx.shadowBlur = 30;
+    ctx.fillText('⚡ RIZZ OVERLORD ⚡', 0, -10);
+    ctx.fillText(`PHASE ${this.phase}`, 0, 40);
 
     ctx.restore();
 
+    const barX = this.x + 10;
+    const barY = this.y - 30;
+    const barWidth = this.width - 20;
+    const barHeight = 18;
+
+    ctx.fillStyle = '#1a0000';
+    ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(barX, barY, barWidth, barHeight);
+
+    ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
+    ctx.shadowColor = `hsl(${hue}, 100%, 70%)`;
+    ctx.shadowBlur = 20;
+    ctx.fillRect(barX, barY, (this.health / 300) * barWidth, barHeight);
+
     ctx.fillStyle = '#ffffff';
-
-    ctx.fillRect(180, 30, 440, 18);
-
-    ctx.fillStyle = '#ff006e';
-
-    ctx.fillRect(
-      180,
-      30,
-      (this.health / 300) * 440,
-      18
+    ctx.font = 'bold 14px Orbitron';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = `hsl(${hue}, 100%, 80%)`;
+    ctx.shadowBlur = 12;
+    ctx.fillText(
+      `HEALTH: ${Math.max(0, this.health)}`,
+      this.x + this.width / 2,
+      barY - 6
     );
   }
 }
 
 function createExplosion(x, y) {
-  screenShake = 18;
+  screenShake = 3;
 
   for (let i = 0; i < 25; i++) {
     particles.push({
@@ -471,6 +623,8 @@ function shoot() {
     bullets.push(new Bullet(player.x + 35, player.y));
     bullets.push(new Bullet(player.x + 10, player.y));
     bullets.push(new Bullet(player.x + 60, player.y));
+    bullets.push(new Bullet(player.x - 5, player.y));
+    bullets.push(new Bullet(player.x + 75, player.y));
   } else {
     bullets.push(new Bullet(player.x + 35, player.y));
   }
@@ -480,6 +634,37 @@ function activatePowerup(type) {
   powerupInventory.push(type);
 
   applyPowerupEffects();
+}
+
+function showPowerupSelection() {
+  gameRunning = false;
+
+  const choices = [];
+  for (let i = 0; i < 4; i++) {
+    choices.push(pickWeightedPowerup());
+  }
+
+  powerupOptionsEl.innerHTML = '';
+
+  choices.forEach((type) => {
+    const powerup = POWERUP_TYPES[type];
+    const btn = document.createElement('button');
+    btn.className = 'powerup-btn';
+    btn.style.borderColor = powerup.color;
+    btn.style.color = powerup.color;
+    btn.innerHTML = `<strong>${powerup.label}</strong><small>${powerup.desc}</small>`;
+
+    btn.addEventListener('click', () => {
+      activatePowerup(type);
+      gameRunning = true;
+      showScreen('gameFrame');
+      update();
+    });
+
+    powerupOptionsEl.appendChild(btn);
+  });
+
+  showScreen('powerupSelectScreen');
 }
 
 function applyPowerupEffects() {
@@ -492,36 +677,43 @@ function applyPowerupEffects() {
   spreadShotActive = counts.spreadShot > 0;
 
   shieldCharges =
-    (counts.shield || 0) +
-    (counts.megaShield || 0) * 2;
+    (counts.shield || 0) * 2 +
+    (counts.megaShield || 0) * 4;
 
   playerShield = shieldCharges > 0;
 
   fireRateMultiplier =
-    1 + (counts.rapidFire || 0) * 0.5;
+    1 + (counts.rapidFire || 0) * 0.9;
 
   if (counts.overclock) {
     autoFire = true;
-    fireRateMultiplier += counts.overclock;
+    fireRateMultiplier += counts.overclock * 1.3;
   }
 
   if (counts.bulletStorm) {
     fireRateMultiplier +=
-      counts.bulletStorm * 0.8;
+      counts.bulletStorm * 1.3;
+  }
+
+  if (counts.hyperBeam) {
+    fireRateMultiplier += 1;
+    spreadShotActive = true;
   }
 
   if (counts.godMode) {
     overdriveMode = true;
-
-    fireRateMultiplier += 10;
-
-    shieldCharges += 999;
-
+    autoFire = true;
+    fireRateMultiplier += 4;
+    shieldCharges += 8;
     spreadShotActive = true;
+  } else {
+    overdriveMode = false;
   }
 
   if (counts.rainbowMode) {
     rainbowMode = true;
+  } else if (!counts.godMode) {
+    rainbowMode = false;
   }
 }
 
@@ -565,6 +757,15 @@ function collide(a, b) {
     a.x < b.x + b.width &&
     a.y > b.y &&
     a.y < b.y + b.height
+  );
+}
+
+function bulletHitsBullet(bullet, enemyBullet) {
+  const dx = bullet.x - enemyBullet.x;
+  const dy = bullet.y - enemyBullet.y;
+  return (
+    Math.sqrt(dx * dx + dy * dy) <
+    bullet.radius + enemyBullet.radius
   );
 }
 
@@ -626,7 +827,7 @@ function update() {
 
   player.draw();
 
-  if (autoFire || overdriveMode) {
+  if (autoFire || overdriveMode || keys[' ']) {
     shoot();
   }
 
@@ -679,6 +880,7 @@ function update() {
       collide(bullet, boss)
     ) {
       boss.health--;
+      boss.getHit();
 
       bullets.splice(bulletIndex, 1);
 
@@ -693,13 +895,82 @@ function update() {
     }
   });
 
-  bullets = bullets.filter((b) => b.y > -20);
+  const removedBulletIndexes = new Set();
+
+  bullets.forEach((bullet, bulletIndex) => {
+    enemyBullets.forEach((enemyBullet, enemyIndex) => {
+      if (removedBulletIndexes.has(bulletIndex)) return;
+
+      if (bulletHitsBullet(bullet, enemyBullet)) {
+        createExplosion(bullet.x, bullet.y);
+        removedBulletIndexes.add(bulletIndex);
+        enemyBullets.splice(enemyIndex, 1);
+      }
+    });
+  });
+
+  bullets = bullets.filter(
+    (b, index) =>
+      !removedBulletIndexes.has(index) && b.y > -20
+  );
 
   enemies.forEach((enemy) => {
     enemy.update();
 
     enemy.draw();
   });
+
+  if (
+    performance.now() - lastEnemyShotTime >
+      enemyShotInterval &&
+    enemies.length > 0
+  ) {
+    lastEnemyShotTime = performance.now();
+
+    const shots = Math.min(
+      4,
+      Math.max(1, Math.floor(enemies.length / 4))
+    );
+
+    for (let i = 0; i < shots; i++) {
+      const enemy =
+        enemies[
+          Math.floor(Math.random() * enemies.length)
+        ];
+      const bullet = new EnemyBullet(
+        enemy.x + enemy.width / 2,
+        enemy.y + enemy.height
+      );
+      bullet.velocity.x = randomRange(-1, 1);
+      bullet.velocity.y =
+        3 +
+        level * 0.2 +
+        (currentDifficulty === 'hard'
+          ? 0.7
+          : currentDifficulty === 'easy'
+          ? -0.4
+          : 0);
+      enemyBullets.push(bullet);
+    }
+  }
+
+  // Check if enemies hit the edges and change direction
+  let shouldChangeDirection = false;
+  enemies.forEach((enemy) => {
+    if (enemy.x + enemy.width > canvas.width) {
+      shouldChangeDirection = true;
+    }
+    if (enemy.x < 0) {
+      shouldChangeDirection = true;
+    }
+  });
+
+  if (shouldChangeDirection) {
+    enemyDirection *= -1;
+    enemies.forEach((enemy) => {
+      enemy.moveDown();
+    });
+  }
 
   enemyBullets.forEach((bullet, i) => {
     bullet.update();
@@ -764,10 +1035,7 @@ function update() {
 
     spawnEnemies();
 
-    const newPower =
-      pickWeightedPowerup();
-
-    activatePowerup(newPower);
+    showPowerupSelection();
   }
 
   ctx.restore();
@@ -829,6 +1097,18 @@ function gameWon() {
   finalScoreEl.innerHTML =
     'YOU DEFEATED THE RIZZ OVERLORD';
 
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem('ohioHighScore', highScore);
+    highScoreEl.textContent = highScore;
+  }
+
+  const leaderboard = JSON.parse(localStorage.getItem('ohioLeaderboard')) || [];
+  leaderboard.push(score);
+  leaderboard.sort((a, b) => b - a);
+  leaderboard.splice(10);
+  localStorage.setItem('ohioLeaderboard', JSON.stringify(leaderboard));
+
   gameOverPanel.classList.remove('hidden');
 }
 
@@ -837,6 +1117,18 @@ function gameOver() {
 
   finalScoreEl.innerHTML =
     'YOUR AURA WAS NOT ENOUGH';
+
+  if (score > highScore) {
+    highScore = score;
+    localStorage.setItem('ohioHighScore', highScore);
+    highScoreEl.textContent = highScore;
+  }
+
+  const leaderboard = JSON.parse(localStorage.getItem('ohioLeaderboard')) || [];
+  leaderboard.push(score);
+  leaderboard.sort((a, b) => b - a);
+  leaderboard.splice(10);
+  localStorage.setItem('ohioLeaderboard', JSON.stringify(leaderboard));
 
   gameOverPanel.classList.remove('hidden');
 }
@@ -853,9 +1145,102 @@ function showScreen(id) {
     screen.classList.add('hidden');
   });
 
+  gameOverPanel.classList.add('hidden');
+  gameRunning = id === 'gameFrame';
+
   document
     .getElementById(id)
     .classList.remove('hidden');
+}
+
+function showStageBanner() {
+  if (!stageBanner) return;
+
+  const stageName =
+    STAGE_NAMES[level - 1] || `STAGE ${level}`;
+  stageNameEl.textContent = stageName;
+  stageBanner.classList.remove('hidden');
+  window.clearTimeout(window.stageBannerHideTimeout);
+  window.stageBannerHideTimeout = window.setTimeout(() => {
+    stageBanner.classList.add('hidden');
+  }, 1500);
+}
+
+function playBossEntrance() {
+  if (!audioContext) return;
+  const now = audioContext.currentTime;
+  const root = 110;
+  const overtones = [root, root * 1.5, root * 2.1];
+
+  overtones.forEach((freq, index) => {
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    osc.type = index === 0 ? 'sawtooth' : 'square';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.15 / (index + 1), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+    osc.connect(gain).connect(musicGain || audioContext.destination);
+    osc.start(now);
+    osc.stop(now + 0.7);
+  });
+}
+
+function startMusic() {
+  if (musicInterval) return;
+
+  audioContext =
+    audioContext ||
+    new (window.AudioContext || window.webkitAudioContext)();
+
+  if (audioContext.state === 'suspended') {
+    audioContext.resume();
+  }
+
+  musicGain = musicGain || audioContext.createGain();
+  musicGain.gain.value = 0.18;
+  musicGain.connect(audioContext.destination);
+
+  audioContext.resume().catch(() => {});
+  musicStep = 0;
+  musicInterval = setInterval(() => {
+    const time = audioContext.currentTime;
+    const notes = [
+      55,
+      62,
+      65,
+      70,
+      74,
+      78,
+      82,
+    ];
+    const root = notes[musicStep % notes.length];
+    const chord = [root, root * 1.26, root * 1.5];
+
+    chord.forEach((freq, index) => {
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type =
+        index === 0
+          ? 'sawtooth'
+          : index === 1
+          ? 'triangle'
+          : 'square';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(
+        0.02 / (index + 1),
+        time
+      );
+      gain.gain.exponentialRampToValueAtTime(
+        0.001,
+        time + 0.28
+      );
+      osc.connect(gain).connect(musicGain);
+      osc.start(time);
+      osc.stop(time + 0.28);
+    });
+
+    musicStep += 1;
+  }, 280);
 }
 
 function startGame() {
@@ -880,17 +1265,25 @@ function startGame() {
 
   boss = null;
 
+  currentDifficulty =
+    localStorage.getItem('gameDifficulty') || 'normal';
+  enemyShotInterval =
+    currentDifficulty === 'hard'
+      ? 850
+      : currentDifficulty === 'easy'
+      ? 1350
+      : 1100;
+
+  gameOverPanel.classList.add('hidden');
+
   spawnEnemies();
 
-  activatePowerup(
-    pickWeightedPowerup()
-  );
+  scoreEl.textContent = score;
+  levelEl.textContent = level;
+  highScoreEl.textContent = highScore;
 
-  showScreen('gameFrame');
-
-  gameRunning = true;
-
-  update();
+  startMusic();
+  showPowerupSelection();
 }
 
 document.addEventListener(
@@ -928,7 +1321,52 @@ startBossBtn.addEventListener(
   startBossFight
 );
 
-window.addEventListener(
-  'load',
-  createStars
-);
+document.getElementById('showLeaderboardBtn').addEventListener('click', () => {
+  showScreen('leaderboardScreen');
+  const leaderboard = JSON.parse(localStorage.getItem('ohioLeaderboard')) || [];
+  leaderboardList.innerHTML = leaderboard.map(score => `<li>${score}</li>`).join('');
+  if (leaderboard.length === 0) {
+    leaderboardList.innerHTML = '<li>No scores yet. Be the first!</li>';
+  }
+});
+
+document.getElementById('closeLeaderboardBtn').addEventListener('click', () => {
+  showScreen('homeScreen');
+});
+
+document.getElementById('showSettingsBtn').addEventListener('click', () => {
+  showScreen('settingsScreen');
+});
+
+document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+  showScreen('homeScreen');
+});
+
+document.getElementById('returnHomeBtn').addEventListener('click', () => {
+  showScreen('homeScreen');
+});
+
+document.getElementById('difficultySelect').addEventListener('change', (event) => {
+  const difficulty = event.target.value;
+  localStorage.setItem('gameDifficulty', difficulty);
+});
+
+document.getElementById('gridToggle').addEventListener('change', (event) => {
+  if (event.target.checked) {
+    document.body.classList.add('grid-overlay');
+  } else {
+    document.body.classList.remove('grid-overlay');
+  }
+  localStorage.setItem('gridOverlay', event.target.checked);
+});
+
+window.addEventListener('load', () => {
+  createStars();
+  const savedGrid = localStorage.getItem('gridOverlay') === 'true';
+  if (savedGrid) {
+    document.getElementById('gridToggle').checked = true;
+    document.body.classList.add('grid-overlay');
+  }
+  const savedDifficulty = localStorage.getItem('gameDifficulty') || 'normal';
+  document.getElementById('difficultySelect').value = savedDifficulty;
+});

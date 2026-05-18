@@ -259,6 +259,35 @@ select {
   width: 100%;
 }
 
+.stage-banner {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 16px 28px;
+  border-radius: 999px;
+  background: rgba(255, 0, 110, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  box-shadow: 0 0 45px rgba(255, 0, 110, 0.28);
+  z-index: 15;
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.stage-banner.hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-20px);
+}
+
+.stage-banner:not(.hidden) {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 .branding-panel {
   display: flex;
   justify-content: space-between;
@@ -303,9 +332,12 @@ select {
 
 .powerup-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
   margin: 28px 0;
+  max-width: 400px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .powerup-btn {
@@ -383,17 +415,36 @@ select {
   transform:scale(1.1);
 }
 
-@keyframes flash{
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-10px); }
+  75% { transform: translateX(10px); }
+}
+
+@keyframes flash {
+  from { opacity: 1; }
+  to { opacity: 0.2; }
+}
+
+@keyframes pulseBoss {
+  from { transform: scale(1); }
+  to { transform: scale(1.02); }
+}
+
+body.grid-overlay::before {
+  background-image: radial-gradient(rgba(106, 255, 242, 0.15) 1px, transparent 1px), linear-gradient(180deg, rgba(106, 255, 242, 0.08) 0%, transparent 100%);
+}
+
+@keyframes flash {
   from{opacity:1;}
   to{opacity:0.2;}
 }
 
-@keyframes pulseBoss{
-  from{
-    transform:scale(1);
+@keyframes pulseBoss {
+  from {
+    transform: scale(1);
   }
-
-  to{
-    transform:scale(1.02);
+  to {
+    transform: scale(1.02);
   }
 }
