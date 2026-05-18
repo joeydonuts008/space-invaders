@@ -90,22 +90,37 @@
   </div>
 
   <section id="bossIntroScreen" class="screen hidden">
-  <div class="boss-intro-wrap">
-    <div class="boss-warning">⚠ WARNING ⚠</div>
+    <div class="boss-intro-wrap">
+      <div class="boss-warning">⚠ WARNING ⚠</div>
+      <h1 id="bossTitle">THE RIZZ OVERLORD HAS AWAKENED</h1>
+      <p id="bossDesc">Aura levels are off the charts.</p>
+      <button id="startBossBtn">LOCK IN</button>
+    </div>
+  </section>
 
-    <h1 id="bossTitle">
-      THE RIZZ OVERLORD HAS AWAKENED
-    </h1>
+  <section id="bossCutScreen" class="screen hidden">
+    <div class="boss-cutscene">
+      <div class="cutscene-text">
+        <h2 id="cutsceneTitle"></h2>
+        <p id="cutsceneMessage"></p>
+      </div>
+      <div class="cutscene-stats">
+        <div><strong id="cutsceneHealth"></strong></div>
+        <div><strong id="cutscenePhase"></strong></div>
+      </div>
+      <button id="continueNextBtn">LOCK IN</button>
+    </div>
+  </section>
 
-    <p id="bossDesc">
-      Aura levels are off the charts.
-    </p>
-
-    <button id="startBossBtn">
-      LOCK IN
-    </button>
-  </div>
-</section>
+  <section id="bossVictoryScreen" class="screen hidden">
+    <div class="boss-victory-wrap">
+      <h1>BOSS DEFEATED</h1>
+      <p id="victoryMessage"></p>
+      <div class="victory-buttons">
+        <button id="returnVictoryBtn" class="secondary">Home</button>
+      </div>
+    </div>
+  </section>
 
   <script src="js/script.js"></script>
 </body>

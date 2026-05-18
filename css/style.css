@@ -448,3 +448,99 @@ body.grid-overlay::before {
     transform: scale(1.02);
   }
 }
+
+.boss-cutscene {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  text-align: center;
+  gap: 40px;
+  animation: fadeIn 0.5s ease-out;
+}
+
+.cutscene-text {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cutscene-text h2 {
+  font-size: 56px;
+  color: #ff006e;
+  text-shadow: 0 0 20px #ff006e;
+}
+
+.cutscene-text p {
+  font-size: 24px;
+  color: #e5f9ff;
+  max-width: 600px;
+}
+
+.cutscene-stats {
+  display: flex;
+  gap: 60px;
+  font-size: 28px;
+  color: #00ffff;
+  text-shadow: 0 0 15px #00ffff;
+}
+
+.boss-victory-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  text-align: center;
+  gap: 30px;
+  animation: victoryPulse 0.6s ease-out;
+}
+
+.boss-victory-wrap h1 {
+  font-size: 72px;
+  color: #00ff9b;
+  text-shadow: 0 0 30px #00ff9b;
+}
+
+.boss-victory-wrap p {
+  font-size: 28px;
+  color: #e5f9ff;
+}
+
+#continueBossBtn {
+  padding: 20px 50px;
+  font-size: 28px;
+  background: #00ff9b;
+  border: none;
+  color: #000;
+  cursor: pointer;
+  font-weight: bold;
+  box-shadow: 0 0 30px #00ff9b;
+  transition: 0.2s;
+}
+
+#continueBossBtn:hover {
+  transform: scale(1.1);
+  background: #00ffcc;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes victoryPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

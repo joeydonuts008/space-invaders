@@ -29,6 +29,17 @@ const bossTitle = document.getElementById('bossTitle');
 const bossDesc = document.getElementById('bossDesc');
 const startBossBtn = document.getElementById('startBossBtn');
 
+const bossCutScreen = document.getElementById('bossCutScreen');
+const cutsceneTitle = document.getElementById('cutsceneTitle');
+const cutsceneMessage = document.getElementById('cutsceneMessage');
+const cutsceneHealth = document.getElementById('cutsceneHealth');
+const cutscenePhase = document.getElementById('cutscenePhase');
+const continueNextBtn = document.getElementById('continueNextBtn');
+
+const bossVictoryScreen = document.getElementById('bossVictoryScreen');
+const victoryMessage = document.getElementById('victoryMessage');
+const returnVictoryBtn = document.getElementById('returnVictoryBtn');
+
 const keys = {};
 
 const stars = [];
@@ -84,6 +95,8 @@ let powerupInventory = [];
 
 let isBossLevel = false;
 let bossStarted = false;
+let bossLevelStage = 0; // 0, 1, 2 for three boss levels
+let totalBossLevels = 3;
 
 const COLORS = {
   player: '#75fff3',
@@ -165,6 +178,42 @@ const POWERUP_CATALOG = [
   { type: 'nukeShot', weight: 2 },
   { type: 'rainbowMode', weight: 1 },
   { type: 'godMode', weight: 0.3 },
+];
+
+const BOSS_CONFIGS = [
+  {
+    name: 'THE RIZZ OVERLORD',
+    stage: 1,
+    health: 300,
+    maxHealth: 300,
+    width: 220,
+    height: 120,
+    desc: 'The AURA LEVELS are UNMEASURABLE.',
+    color: '#ff006e',
+    victoryMsg: 'The first guardian falls... but there are more.',
+  },
+  {
+    name: 'SIGMA SUPREME',
+    stage: 2,
+    health: 400,
+    maxHealth: 400,
+    width: 240,
+    height: 140,
+    desc: 'AN EVEN MORE POWERFUL ENTITY EMERGES...',
+    color: '#00ff9b',
+    victoryMsg: 'Victory tastes sweet... but the final test awaits.',
+  },
+  {
+    name: 'THE ULTIMATE ENTITY',
+    stage: 3,
+    health: 500,
+    maxHealth: 500,
+    width: 260,
+    height: 160,
+    desc: 'THE VERY FABRIC OF REALITY WARPS...',
+    color: '#ffff00',
+    victoryMsg: 'YOU HAVE TRANSCENDED. YOU ARE LEGENDARY.',
+  },
 ];
 
 function randomRange(min, max) {
@@ -276,18 +325,11 @@ class EnemyBullet {
   }
 
   draw() {
-    ctx.save();
-
     ctx.fillStyle = '#ff006e';
-    ctx.shadowColor = '#ff006e';
-    ctx.shadowBlur = 20;
-
+    // Removed expensive shadow effects for boss fight
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-
     ctx.fill();
-
-    ctx.restore();
   }
 }
 
@@ -329,16 +371,17 @@ class Enemy {
 }
 
 class Boss {
-  constructor() {
-    this.width = 220;
-    this.height = 120;
+  constructor(config) {
+    this.config = config;
+    this.width = config.width;
+    this.height = config.height;
+    this.maxHealth = config.maxHealth;
+    this.health = config.health;
 
     this.x = canvas.width / 2 - this.width / 2;
     this.y = -200;
 
     this.targetY = 80;
-
-    this.health = 300;
 
     this.arrived = false;
 
@@ -360,13 +403,13 @@ class Boss {
     } else {
       screenShake = 8 + this.phase * 3;
 
-      if (this.health <= 200 && this.phase === 1) {
+      if (this.health <= this.maxHealth * 0.67 && this.phase === 1) {
         this.phase = 2;
         this.hitFlash = 1;
         screenShake = 18;
       }
 
-      if (this.health <= 100 && this.phase === 2) {
+      if (this.health <= this.maxHealth * 0.33 && this.phase === 2) {
         this.phase = 3;
         this.hitFlash = 1;
         screenShake = 26;
@@ -377,20 +420,24 @@ class Boss {
     this.orbAngle += 0.04 + this.phase * 0.008;
     this.hitFlash = Math.max(0, this.hitFlash - 0.1);
 
-    if (Math.random() < 0.08 + this.phase * 0.05) {
+    // Reduced firing rate from 8% to 5% base
+    if (Math.random() < 0.05 + this.phase * 0.03) {
       this.fireBullets();
     }
   }
 
   fireBullets() {
-    const rings = 3 + this.phase;
-    const count = 18 + this.phase * 4;
+    if (enemyBullets.length > 150) return; // Cap bullets
+    
+    const hueOffset = performance.now() / 700;
+    const rings = 2 + Math.floor(this.phase / 2); // Reduced: 2-3 instead of 3-6
+    const count = 12 + this.phase * 2; // Reduced: 12-18 instead of 18-30
 
     for (let ring = 0; ring < rings; ring++) {
       for (let i = 0; i < count; i++) {
         const angle =
           (i / count) * Math.PI * 2 +
-          performance.now() / 700 +
+          hueOffset +
           ring * 0.15;
 
         const bullet = new EnemyBullet(
@@ -399,15 +446,10 @@ class Boss {
         );
 
         const speed = 2.2 + ring * 0.4 + this.phase * 0.2;
+        const wobble = Math.sin(hueOffset * 0.33) * 0.1 * this.phase;
 
-        bullet.velocity.x =
-          Math.cos(angle) * speed +
-          Math.sin(performance.now() / 600) *
-            0.2 *
-            this.phase;
-        bullet.velocity.y =
-          Math.sin(angle) * speed +
-          0.2 * this.phase;
+        bullet.velocity.x = Math.cos(angle) * speed + wobble;
+        bullet.velocity.y = Math.sin(angle) * speed + wobble * 0.5;
 
         enemyBullets.push(bullet);
       }
@@ -425,22 +467,18 @@ class Boss {
           this.y + this.height / 2
         );
 
-        const spread =
-          i * 0.12 +
-          Math.sin(performance.now() / 200) * 0.04;
+        const spread = i * 0.12 + Math.sin(hueOffset * 0.5) * 0.04;
 
-        bullet.velocity.x =
-          Math.cos(aimAngle + spread) * 5;
-        bullet.velocity.y =
-          Math.sin(aimAngle + spread) * 5;
+        bullet.velocity.x = Math.cos(aimAngle + spread) * 5;
+        bullet.velocity.y = Math.sin(aimAngle + spread) * 5;
 
         enemyBullets.push(bullet);
       }
     }
 
     if (this.phase === 3) {
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2 + this.orbAngle;
+      for (let i = 0; i < 6; i++) { // Reduced from 8 to 6
+        const angle = (i / 6) * Math.PI * 2 + this.orbAngle;
         const bullet = new EnemyBullet(
           this.x + this.width / 2 + Math.cos(angle) * 70,
           this.y + this.height / 2 + Math.sin(angle) * 70
@@ -467,7 +505,8 @@ class Boss {
   }
 
   draw() {
-    const hue = (performance.now() / 20) % 360;
+    const hue = Math.round(performance.now() / 20) % 360; // Cache hue calculation
+    const pulse = Math.sin(performance.now() / 200) * 0.15 + 1;
 
     ctx.save();
 
@@ -485,40 +524,25 @@ class Boss {
 
     ctx.rotate(this.rotation);
 
-    const pulse = Math.sin(performance.now() / 200) * 0.15 + 1;
-
-    ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
-    ctx.shadowBlur = 180;
-
-    for (let i = 3; i >= 1; i--) {
-      ctx.fillStyle = `rgba(255, 0, 110, ${0.14 / i})`;
+    // Simplified rendering: removed expensive shadow/gradient effects
+    for (let i = 2; i >= 1; i--) {
+      ctx.fillStyle = `rgba(255, 0, 110, ${0.1 / i})`;
       ctx.beginPath();
       ctx.arc(0, 0, 140 * i * pulse, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    const gradient = ctx.createRadialGradient(
-      0,
-      0,
-      20,
-      0,
-      0,
-      120
-    );
-
-    gradient.addColorStop(0, '#ffffff');
-    gradient.addColorStop(0.3, `hsl(${hue}, 100%, 60%)`);
-    gradient.addColorStop(1, '#4b0024');
-
-    ctx.fillStyle = gradient;
+    // Simple solid fill instead of gradient
+    ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
     ctx.beginPath();
     ctx.arc(0, 0, 100 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
+    // Reduced line count for performance
     ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < 10; i++) {
-      const angle = (i / 10) * Math.PI * 2 + performance.now() / 800;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 6; i++) { // Reduced from 10 to 6
+      const angle = (i / 6) * Math.PI * 2 + performance.now() / 800;
       const x1 = Math.cos(angle) * 110 * pulse;
       const y1 = Math.sin(angle) * 110 * pulse;
       const x2 = Math.cos(angle) * 155 * pulse;
@@ -529,52 +553,48 @@ class Boss {
       ctx.stroke();
     }
 
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2 + this.orbAngle;
+    // Reduced orbs
+    for (let i = 0; i < 4; i++) { // Reduced from 6 to 4
+      const angle = (i / 4) * Math.PI * 2 + this.orbAngle;
       const orbX = Math.cos(angle) * 130 * pulse;
       const orbY = Math.sin(angle) * 130 * pulse;
       ctx.beginPath();
-      ctx.fillStyle = `hsl(${(hue + i * 40) % 360}, 100%, 70%)`;
-      ctx.arc(orbX, orbY, 14, 0, Math.PI * 2);
+      ctx.fillStyle = `hsl(${(hue + i * 60) % 360}, 100%, 70%)`;
+      ctx.arc(orbX, orbY, 10, 0, Math.PI * 2); // Smaller radius
       ctx.fill();
     }
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px Orbitron';
+    ctx.font = 'bold 24px Orbitron';
     ctx.textAlign = 'center';
-    ctx.shadowColor = `hsl(${hue}, 100%, 70%)`;
-    ctx.shadowBlur = 30;
-    ctx.fillText('⚡ RIZZ OVERLORD ⚡', 0, -10);
-    ctx.fillText(`PHASE ${this.phase}`, 0, 40);
+    ctx.fillText('⚡ OVERLORD ⚡', 0, -5);
+    ctx.font = 'bold 18px Orbitron';
+    ctx.fillText(`P${this.phase}`, 0, 35);
 
     ctx.restore();
 
     const barX = this.x + 10;
     const barY = this.y - 30;
     const barWidth = this.width - 20;
-    const barHeight = 18;
+    const barHeight = 16;
 
     ctx.fillStyle = '#1a0000';
     ctx.fillRect(barX, barY, barWidth, barHeight);
 
     ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     ctx.strokeRect(barX, barY, barWidth, barHeight);
 
     ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
-    ctx.shadowColor = `hsl(${hue}, 100%, 70%)`;
-    ctx.shadowBlur = 20;
-    ctx.fillRect(barX, barY, (this.health / 300) * barWidth, barHeight);
+    ctx.fillRect(barX, barY, (this.health / this.maxHealth) * barWidth, barHeight);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px Orbitron';
+    ctx.font = 'bold 12px Orbitron';
     ctx.textAlign = 'center';
-    ctx.shadowColor = `hsl(${hue}, 100%, 80%)`;
-    ctx.shadowBlur = 12;
     ctx.fillText(
-      `HEALTH: ${Math.max(0, this.health)}`,
+      `${Math.max(0, this.health)}`,
       this.x + this.width / 2,
-      barY - 6
+      barY - 8
     );
   }
 }
@@ -895,24 +915,30 @@ function update() {
     }
   });
 
-  const removedBulletIndexes = new Set();
+  // Skip bullet-to-bullet collision in boss fight for performance
+  if (!isBossLevel) {
+    const removedBulletIndexes = new Set();
 
-  bullets.forEach((bullet, bulletIndex) => {
-    enemyBullets.forEach((enemyBullet, enemyIndex) => {
-      if (removedBulletIndexes.has(bulletIndex)) return;
+    bullets.forEach((bullet, bulletIndex) => {
+      enemyBullets.forEach((enemyBullet, enemyIndex) => {
+        if (removedBulletIndexes.has(bulletIndex)) return;
 
-      if (bulletHitsBullet(bullet, enemyBullet)) {
-        createExplosion(bullet.x, bullet.y);
-        removedBulletIndexes.add(bulletIndex);
-        enemyBullets.splice(enemyIndex, 1);
-      }
+        if (bulletHitsBullet(bullet, enemyBullet)) {
+          createExplosion(bullet.x, bullet.y);
+          removedBulletIndexes.add(bulletIndex);
+          enemyBullets.splice(enemyIndex, 1);
+        }
+      });
     });
-  });
 
-  bullets = bullets.filter(
-    (b, index) =>
-      !removedBulletIndexes.has(index) && b.y > -20
-  );
+    bullets = bullets.filter(
+      (b, index) =>
+        !removedBulletIndexes.has(index) && b.y > -20
+    );
+  } else {
+    // In boss fight, just remove bullets that left screen
+    bullets = bullets.filter((b) => b.y > -20);
+  }
 
   enemies.forEach((enemy) => {
     enemy.update();
@@ -1049,21 +1075,19 @@ function showBossIntro() {
 
   showScreen('bossIntroScreen');
 
-  bossTitle.innerHTML =
-    '⚠ THE RIZZ OVERLORD HAS AWAKENED ⚠';
+  const bossConfig = BOSS_CONFIGS[bossLevelStage];
 
-  bossDesc.innerHTML =
-    'THE AURA LEVELS ARE UNMEASURABLE';
+  bossTitle.innerHTML = `⚠ ${bossConfig.name} ⚠`;
+  bossDesc.innerHTML = bossConfig.desc;
 
-  document.body.style.animation =
-    'shake 0.08s infinite';
+  document.body.style.animation = 'shake 0.08s infinite';
 
   let flashes = 0;
 
   const flashInterval = setInterval(() => {
     document.body.style.background =
       flashes % 2 === 0
-        ? '#ff006e'
+        ? bossConfig.color
         : '#000000';
 
     flashes++;
@@ -1071,32 +1095,33 @@ function showBossIntro() {
     if (flashes > 18) {
       clearInterval(flashInterval);
 
-      document.body.style.background =
-        '#000000';
+      document.body.style.background = '#000000';
 
       document.body.style.animation = '';
     }
   }, 100);
 }
 
-function startBossFight() {
-  bossStarted = true;
-
-  boss = new Boss();
-
-  showScreen('gameFrame');
-
-  gameRunning = true;
-
-  update();
+function showBossCutscene() {
+  gameRunning = false;
+  
+  showScreen('bossCutScreen');
+  
+  const bossConfig = BOSS_CONFIGS[bossLevelStage];
+  
+  cutsceneTitle.innerHTML = `${bossConfig.name} DEFEATED`;
+  cutsceneMessage.innerHTML = bossConfig.victoryMsg;
+  cutsceneHealth.innerHTML = `⚡ AURA ELIMINATED`;
+  cutscenePhase.innerHTML = `⚙ STAGE ${bossLevelStage + 1}/${totalBossLevels}`;
 }
 
-function gameWon() {
+function showGameVictory() {
   gameRunning = false;
-
-  finalScoreEl.innerHTML =
-    'YOU DEFEATED THE RIZZ OVERLORD';
-
+  
+  showScreen('bossVictoryScreen');
+  
+  victoryMessage.innerHTML = 'THE ULTIMATE POWER IS YOURS. YOU ARE UNSTOPPABLE.';
+  
   if (score > highScore) {
     highScore = score;
     localStorage.setItem('ohioHighScore', highScore);
@@ -1108,8 +1133,43 @@ function gameWon() {
   leaderboard.sort((a, b) => b - a);
   leaderboard.splice(10);
   localStorage.setItem('ohioLeaderboard', JSON.stringify(leaderboard));
+}
 
-  gameOverPanel.classList.remove('hidden');
+function startBossFight() {
+  bossStarted = true;
+
+  const bossConfig = BOSS_CONFIGS[bossLevelStage];
+  boss = new Boss(bossConfig);
+
+  showScreen('gameFrame');
+
+  gameRunning = true;
+
+  update();
+}
+
+function gameWon() {
+  gameRunning = false;
+
+  if (isBossLevel) {
+    showBossCutscene();
+  } else {
+    finalScoreEl.innerHTML = 'YOU DEFEATED THE RIZZ OVERLORD';
+
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem('ohioHighScore', highScore);
+      highScoreEl.textContent = highScore;
+    }
+
+    const leaderboard = JSON.parse(localStorage.getItem('ohioLeaderboard')) || [];
+    leaderboard.push(score);
+    leaderboard.sort((a, b) => b - a);
+    leaderboard.splice(10);
+    localStorage.setItem('ohioLeaderboard', JSON.stringify(leaderboard));
+
+    gameOverPanel.classList.remove('hidden');
+  }
 }
 
 function gameOver() {
@@ -1141,6 +1201,8 @@ function showScreen(id) {
     gameFrame,
     powerupSelectScreen,
     bossIntroScreen,
+    bossCutScreen,
+    bossVictoryScreen,
   ].forEach((screen) => {
     screen.classList.add('hidden');
   });
@@ -1264,6 +1326,8 @@ function startGame() {
   isBossLevel = false;
 
   boss = null;
+  
+  bossLevelStage = 0;
 
   currentDifficulty =
     localStorage.getItem('gameDifficulty') || 'normal';
@@ -1319,6 +1383,25 @@ retryBtn.addEventListener(
 startBossBtn.addEventListener(
   'click',
   startBossFight
+);
+
+continueNextBtn.addEventListener(
+  'click',
+  () => {
+    if (bossLevelStage < totalBossLevels - 1) {
+      bossLevelStage++;
+      showBossIntro();
+    } else {
+      showGameVictory();
+    }
+  }
+);
+
+returnVictoryBtn.addEventListener(
+  'click',
+  () => {
+    showScreen('homeScreen');
+  }
 );
 
 document.getElementById('showLeaderboardBtn').addEventListener('click', () => {
